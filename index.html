@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- (2026-12-03) 게임 화면이라 페이지 확대를 막는다 (안드로이드 크롬은 이것으로 두 손가락 확대도 막힘. 두 번 탭 확대는 아래 CSS touch-action, iOS 두 손가락 확대는 맨 아래 gesturestart) -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>꼬마야 꼬마야</title>
 <!-- (2026-11-28) 아이콘 · 링크 미리보기 (icons/). og:image는 카톡 · 인스타가 읽어 가므로 전체 주소로 적는다 — 도메인을 바꾸면 여기도 바꾼다 -->
 <meta name="description" content="눈 오는 겨울방학, 우리 동네로 놀러 가자! 공원과 문구점, 놀이터에서 놀다가 지치면 강이나 역에서 쉬었다 집에 가자. 설치 없이 브라우저 · 폰에서 바로.">
@@ -31,7 +32,9 @@
   --body:"Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   color-scheme:light;
 }
-*{box-sizing:border-box}
+/* (2026-12-03) 폰에서 단추를 빠르게 여러 번 누르면 '두 번 탭 = 확대'로 받아 화면이 커지던 것: 모든 요소를 manipulation(끌기 · 스크롤은 되고 두 번 탭 확대는 없음)으로.
+   html에만 주면 스크롤 상자(#menu 등) 안에서 다시 auto로 풀리므로(WebKit) *에 준다. 따로 none을 준 곳(#scene, 놀이 막대 등)은 그쪽이 이긴다 */
+*{box-sizing:border-box;touch-action:manipulation}
 html,body{height:100%;margin:0}
 body{background:#dde7ee;color:var(--ink);font-family:var(--body);overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -467,6 +470,9 @@ a.off[data-soon]::after{content:" · " attr(data-soon)}
     // 오래 걸리는 한 단계(셰이더 짓기 등)로 타이머 자체가 늦게 왔으면 그동안 일한 것으로 보고 다시 센다 (뒤에 숨은 탭도 마찬가지)
     var tick = Date.now(); setInterval(function(){ var now = Date.now(); if (now - tick > 5000) last = now; tick = now; if (!done && now - last > 20000) L.fail(); }, 2000);
   })();
+  // (2026-12-03) iOS 사파리는 viewport의 user-scalable=no를 무시해서 두 손가락(조이스틱 + 단추 등)으로 페이지가 확대된다 → 사파리 확대 제스처만 막는다.
+  //   게임 안 두 손가락 시점 줌(core/input.js)은 pointer 이벤트라 영향 없음
+  document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
 </script>
 <script type="module" src="src/main.js" onerror="window.__wtLoad.fail('파일을 받지 못했어요. 새로고침해 주세요.')"></script>
 </body>
