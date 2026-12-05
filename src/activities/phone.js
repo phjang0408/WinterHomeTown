@@ -90,7 +90,7 @@ const phone = defineActivity({
   remoteFrame(R){
     if (!R.char) return;
     const on = R.st === ST.PHONE;
-    if (on && (!R.callTag || R.callTag.parent !== R.char)) { R.callTag = pillSprite('통화 중…', 'rgba(255,255,255,.9)', '#2b3f55', .45); R.callTag.position.y = 3.2; R.char.add(R.callTag); }
+    if (on && (!R.callTag || R.callTag.parent !== R.char)) { R.callTag = pillSprite('통화 중…', 'rgba(255,255,255,.9)', '#2b3f55', .45); R.callTag.position.y = 3.2; R.callTag.userData.own = true; R.char.add(R.callTag); }   // (2026-12-05) own: 캐릭터를 지울 때 같이 푼다
     if (R.callTag) R.callTag.visible = on;
     if (on) ear(R.char);
   },

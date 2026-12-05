@@ -5,7 +5,7 @@ import { rnd, wrapA, lerpAngle } from '../core/util.js';
 import { flash } from '../core/fx.js';
 import { SPEED, RUN, ADJ, NOUN, COLORS } from '../config.js';
 import { W } from '../world/world.js';
-import { makeChar } from './character.js';
+import { makeChar, disposeChar } from './character.js';
 import { SPAWN } from '../map/layout.js';
 
 export const nameOf = (a, n) => ADJ[a] + ' ' + NOUN[n];
@@ -21,7 +21,7 @@ export const me = S.me = {
 };
 
 export function dressMe(){
-  if (me.char) scene.remove(me.char);
+  if (me.char) { scene.remove(me.char); disposeChar(me.char); }   // (2026-12-05) 시작 화면에서 다시 뽑을 때 예전 캐릭터의 그래픽 메모리를 푼다
   me.char = makeChar(me.ci); scene.add(me.char);   // (2026-11-26) 시작 화면에서도 보인다 (옷 색 미리 보기)
   nameMe();
   extrasHooks.forEach(f => f(me.char));

@@ -29,6 +29,7 @@ export function addSled(ch){
     const tip = new THREE.Mesh(new THREE.ConeGeometry(.03, .1, 6), M(0xc4cace)); tip.rotation.x = PI; tip.position.y = -.95; p.add(tip);
     p.rotation.x = .35; poles.push(p); });
   sled.userData.poles = poles; ch.userData.extras.add(sled);
+  sled.traverse(o => { if (o.isMesh) o.userData.own = true; });   // (2026-12-05) 썰매 모양은 캐릭터마다 새로 만든다 → 캐릭터를 지울 때 같이 푼다 (character.js disposeChar)
 }
 // ── 별사탕 줍기 (2026-11-21 2차): 얼음판 곳곳에 별사탕이 떠 있고, 썰매로 지나가면 줍는다. 다 주우면 걸린 시간 · 최고 기록, 다시 뿌린다.
 //    내 화면에만 보인다 (동기화 없음). 썰매에서 내리면 숨긴다.

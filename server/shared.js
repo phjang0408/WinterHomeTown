@@ -19,6 +19,13 @@ export const originOk = (origin, allow) => !allow.length || allow.includes(origi
 // /channels 를 다른 주소(게임 화면)에서 읽을 수 있게
 export const cors = (origin, allow) => ({'access-control-allow-origin': allow.length ? (allow.includes(origin) ? origin : allow[0]) : '*', vary:'Origin'});
 export const presenceOk = m => m.t === 'p' && m.p && typeof m.p === 'object' && typeof m.p.x === 'number' && typeof m.p.z === 'number';
+// (2026-12-05) 내 상태(presence) 메시지 길이 상한. 게임이 보내는 것은 가장 길어도 약 760자(오락기 · 눈사람 상태가 꽉 찼을 때) → 넉넉히 두 배.
+//   넘으면 받아 두지 않는다 (서버가 0.1초마다 모두에게 다시 뿌리므로, 큰 값 하나가 채널 전체의 데이터를 늘리지 않게)
+export const P_MAX = 1500;
+// (2026-12-05) 서버 쪽 자리 비움: 15분 동안 아무 메시지도 없으면 {t:'idle'}을 보내고 끊는다 (server-cf Room.beat).
+//   게임은 10분 쉬면 스스로 연결을 닫고(net/index.js AWAY), 노는 중에는 1분마다 통계를 보내므로 보통은 여기까지 오지 않는다.
+//   폰에서 탭이 얼어붙어 게임 쪽 시계가 멈춘 경우 등을 위한 안전망
+export const IDLE = 15 * 60e3;
 // 사람당 메시지 속도 제한: 1초에 20개씩 차오르는 통(최대 40). 게임은 많아야 1초에 12번 보낸다. 넘친 것은 버리고, 계속 넘치면(drop > 200) 끊는다
 export function rateOk(c, now){
   c.tok = Math.min(40, (c.tok ?? 40) + (now - (c.tAt || now)) / 1000 * 20); c.tAt = now;
@@ -26,14 +33,16 @@ export function rateOk(c, now){
   c.tok--; return true;
 }
 // 접속 한 명의 상태 (서버 둘 다 이 모양)
-export const peer = ws => ({ws, p:null, at:Date.now(), dev:null, hello:false, errs:0, evs:0, evAt:Date.now(), tok:40, tAt:Date.now(), drop:0});
+//   (2026-12-05) seen: 마지막으로 메시지를 받은 시각 (자리 비움 IDLE), moved: 지난 묶음 뒤로 상태가 바뀜 (changedSnapshot)
+export const peer = ws => ({ws, p:null, at:Date.now(), dev:null, hello:false, errs:0, evs:0, evAt:Date.now(), tok:40, tAt:Date.now(), drop:0, seen:Date.now(), moved:false});
 // 받은 메시지 처리: 위치(p)면 c.p에 넣고, 통계(ev)면 t에 더한다. 끊어야 하면 false
 export function onMessage(c, data, t){
   if (typeof data !== 'string' || data.length > 4096) return true;
   if (!rateOk(c, Date.now())) return c.drop <= 200;
+  c.seen = Date.now();
   let m; try { m = JSON.parse(data); } catch { return true; }
   if (!m || typeof m !== 'object') return true;
-  if (presenceOk(m)) c.p = m.p;
+  if (presenceOk(m)) { if (data.length <= P_MAX) { c.p = m.p; c.moved = true; } }   // (2026-12-05) 너무 긴 것은 버린다 (P_MAX)
   else if (m.t === 'ev' && Array.isArray(m.e)) {   // 익명 통계: 1분에 40개까지
     if (Date.now() - c.evAt > 60000) { c.evAt = Date.now(); c.evs = 0; }
     for (const e of m.e.slice(0, 20)) if (c.evs++ < 40) addEvent(t, c, e);
@@ -42,6 +51,14 @@ export function onMessage(c, data, t){
 }
 // 0.1초마다 채널 안 모두에게 보내는 묶음
 export const snapshot = peers => JSON.stringify({t:'s', peers:[...peers].filter(([, v]) => v.p).map(([k, v]) => ({peer:k, presence:v.p}))});
+// (2026-12-05) 바뀐 것이 있을 때만 묶음을 만든다. 아무것도 안 바뀌었으면 null (보내지 않는다) → 모두 서 있을 때 폰 데이터 · 배터리 아끼기.
+//   force: 누가 들어오거나 나감 (새로 온 사람은 전체를 받아야 하고, 남은 사람은 나간 사람을 지워야 한다).
+//   혼자 있을 때 내가 움직인 것은 보내지 않는다 (받는 쪽이 자기 것은 빼고 보므로 받을 사람이 없다).
+//   게임은 받은 묶음 사이의 상태를 그대로 두므로 띄엄띄엄 와도 된다 (entities/remotes.js · 놀이별 remote()는 센 횟수 차이로 움직인다)
+export function changedSnapshot(peers, force){
+  let moved = false; for (const c of peers.values()) if (c.moved) { moved = true; c.moved = false; }
+  return force || (moved && peers.size > 1) ? snapshot(peers) : null;
+}
 
 // ───────── 익명 통계 ─────────
 // 이름 · IP · 좌표는 저장하지 않는다. 게임(src/net/stats.js)이 보내는 숫자와 접속 수 · 머문 시간만 하루(한국 시간) 단위로 모은다.

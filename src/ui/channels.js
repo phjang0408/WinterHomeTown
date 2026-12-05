@@ -4,11 +4,13 @@
 import { net, hasChannels, setChannel, listChannels } from '../net/index.js';
 import { sfx } from '../core/fx.js';
 
-let last = null, timer = 0, busy = false, visible = () => false;
+let last = null, timer = 0, busy = false, visible = () => false, changed = () => {};
 
 // shown(): 지금 채널 칸이 화면에 보이는지 (main.js가 시작 화면 · 메뉴 상태로 알려 준다)
-export function initChannels(shown){
-  visible = shown;
+// (2026-12-05) onChange(): 새 인원을 받았을 때 (main.js 시작 화면의 '지금 N명' 글). 예전엔 서버 묶음이 0.1초마다 와서 그때 같이 고쳐졌는데,
+//   이제 서버가 바뀐 것이 있을 때만 보내므로 여기서 알려 준다
+export function initChannels(shown, onChange){
+  visible = shown; if (onChange) changed = onChange;
   document.querySelectorAll('[data-chans]').forEach(box => box.addEventListener('click', e => {
     const b = e.target.closest('button[data-ch]'); if (!b || b.disabled) return;
     const ch = +b.dataset.ch; if (ch === (net.ch || net.want)) return;
@@ -20,7 +22,7 @@ export function initChannels(shown){
 export async function refresh(){
   if (!hasChannels() || busy) { draw(); return; }
   busy = true; const o = await listChannels(); busy = false;
-  if (o) last = o; draw();
+  if (o) last = o; draw(); if (o) changed();
 }
 // 서버가 알려 준 그 채널 인원 (시작 화면에 있는 사람도 센다). 모르면 0
 export const chanCount = ch => { const c = last && last.list.find(x => x.ch === ch); return c ? c.n : 0; };

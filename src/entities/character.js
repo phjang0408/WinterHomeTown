@@ -24,7 +24,7 @@ export function bakeRig(g){
     if (ms.length < 2) continue;
     const geos = ms.map(m => { m.updateMatrix(); const ge = m.geometry.clone().applyMatrix4(m.matrix), c = m.material.color, n = ge.attributes.position.count, a = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } ge.setAttribute('color', new THREE.BufferAttribute(a, 3)); return ge; });
-    const one = new THREE.Mesh(merge(geos), RIG); one.castShadow = ms.some(m => m.castShadow); one.receiveShadow = ms.some(m => m.receiveShadow);
+    const one = new THREE.Mesh(merge(geos), RIG); one.castShadow = ms.some(m => m.castShadow); one.receiveShadow = ms.some(m => m.receiveShadow); one.userData.own = true;   // (2026-12-05) 이 캐릭터만 쓰는 모양 (disposeChar)
     ms.forEach(m => grp.remove(m)); grp.add(one); geos.forEach(ge => ge.dispose());
   }
   return g;
@@ -49,6 +49,18 @@ export function makeChar(ci){
   const extras = new THREE.Group(); g.add(extras);   // 썰매처럼 상태에 따라 붙는 것
   g.userData = {inner, legL, legR, armL, armR, extras, phase:0, amp:0, em:null};
   return bakeRig(g);
+}
+// (2026-12-05) 캐릭터를 장면에서 뺀 뒤 그래픽 메모리를 풀어 준다. three.js는 장면에서 빼기만 하면 모양 · 그림을 그래픽 메모리에 그대로 둔다
+//   → 다른 사람이 들고 나거나, 연결이 끊겼다 붙어 모두를 다시 만들 때마다 쌓였다 (이름표 그림이 한 사람에 약 0.5MB).
+//   만들 때 userData.own을 붙인 것(합친 몸 · 손 흔들기 띠 · 썰매 · 이름표)만 푼다. 여럿이 같이 쓰는 모양(GEO) · 재질(M · RIG · trailMat)은 그대로 둔다.
+//   이름표(Sprite)는 모양을 three.js가 모든 Sprite에 같이 쓰므로 그림 · 재질만 푼다
+export function disposeChar(ch){
+  if (!ch) return;
+  ch.traverse(o => {
+    if (!o.userData.own) return;
+    if (o.isSprite) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); }
+    else if (o.geometry) o.geometry.dispose();
+  });
 }
 
 export function animChar(ch, dt, moved, st, now){
@@ -88,7 +100,7 @@ function waveTrail(ch, now){
     for (let i = 0; i < TRAIL_MAX - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 6), 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL_MAX * 8), 4).setUsage(THREE.DynamicDrawUsage)); geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, trailMat); mesh.frustumCulled = false; mesh.renderOrder = 2; ch.add(mesh); T = u.trail = {pts:[], mesh}; }
+    const mesh = new THREE.Mesh(geo, trailMat); mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.userData.own = true; ch.add(mesh); T = u.trail = {pts:[], mesh}; }
   if (on) { u.armR.updateMatrix(); u.inner.updateMatrix();
     const p = tv.set(0, -.56, 0).applyMatrix4(u.armR.matrix).applyMatrix4(u.inner.matrix).clone(), sh = ts.set(0, 0, 0).applyMatrix4(u.armR.matrix).applyMatrix4(u.inner.matrix).clone();
     T.pts.push({p, d:p.clone().sub(sh).normalize(), t:now}); }

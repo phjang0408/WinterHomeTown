@@ -157,7 +157,7 @@ async function boot(){
   // 이름은 바로 보이고, '다시 뽑기'도 불러오는 동안 된다 (옷은 캐릭터를 만든 뒤 바뀐다)
   nameMe(); initLinks();   // (2026-11-26) 메뉴 › 정보의 의견 보내기 · 후원 링크 (config.js LINKS). (2026-11-28) 시작 화면에서는 뺐다
   // (2026-11-28) 채널 칸은 불러오는 동안 먼저 띄운다 (예전: 다 불러온 뒤 연결돼야 떴다). 미리 누르면 그 채널로 들어간다. 보이는 동안만 인원을 다시 받는다
-  initChannels(() => (S.mode === 'intro' && !$('intro').hidden) || (menuOpen() && menuTab() === 'server')); refreshChannels();
+  initChannels(() => (S.mode === 'intro' && !$('intro').hidden) || (menuOpen() && menuTab() === 'server'), () => { if (net.link) updateCount(); }); refreshChannels();   // (2026-12-05) 새 인원을 받으면 시작 화면의 '지금 N명'도 고친다
   $('reroll').onclick = () => rerollAnim(() => ready);   // 슬롯처럼 돌다 멈추는 연출 (ui/intro.js)
   await step(.36, '글꼴 준비 중');
   try { if (document.fonts && document.fonts.load) await Promise.race([Promise.all(FONTS_TO_LOAD.map(f => document.fonts.load(f, '겨울동화'))), new Promise(r => setTimeout(r, 1800))]); } catch (e) {}

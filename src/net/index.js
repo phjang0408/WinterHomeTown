@@ -10,7 +10,8 @@ import { connectWebSocket } from './websocket.js';
 export const net = {link:null, online:false, last:'', at:0, kind:'', ch:0, want:0, away:false};   // away: 자리 비움으로 연결을 닫아 둠 (아래 initAway)
 export async function connect(handlers){
   const h = {onPeers:handlers.onPeers, onStatus:c => { net.online = c; if (c) net.last = ''; handlers.onStatus(c); },
-    onChannel:(ch, asked, full) => { net.ch = ch; if (ch) net.want = ch; else if (full) net.want = 0; if (handlers.onChannel) handlers.onChannel(ch, asked, full); }};
+    onChannel:(ch, asked, full) => { net.ch = ch; if (ch) net.want = ch; else if (full) net.want = 0; if (handlers.onChannel) handlers.onChannel(ch, asked, full); },
+    onIdle:() => goAway('idle')};   // (2026-12-05) 서버가 오래 조용했다며 끊음 → 다시 붙지 않고 자리 비움 (누르면 다시 붙는다)
   try {
     if (NET.kind !== 'websocket') { net.link = await connectClaudeRoom(h); if (net.link) net.kind = 'room'; }   // 아티팩트 안: 공유 방
     if (!net.link && NET.kind !== 'claude-room') { net.link = await connectWebSocket(NET.url, h, net.want); net.kind = 'websocket'; }   // 아티팩트 밖: 직접 띄운 서버
@@ -44,8 +45,13 @@ export function initAway(cb){
   setInterval(() => {
     if (net.away || net.kind !== 'websocket' || !net.link || !net.link.pause) return;
     const now = performance.now(), why = document.hidden && now - hiddenAt > AWAY.hidden ? 'hidden' : now - lastInput > AWAY.idle ? 'idle' : '';
-    if (why) { net.away = true; net.link.pause(); if (awayCb) awayCb(true, why); }
+    if (why) goAway(why);
   }, 5000);
+}
+// 연결을 닫고 자리 비움으로 (위 시계 · 서버의 'idle' 알림이 부른다)
+function goAway(why){
+  if (net.away || !net.link || !net.link.pause) return;
+  net.away = true; net.link.pause(); if (awayCb) awayCb(true, why);
 }
 function back(){
   lastInput = performance.now();

@@ -4,7 +4,8 @@
 //   모든 채널이 가득이면 서버가 {t:'full'}을 보내고 끊는다 → 10초 뒤 다시 시도.
 // (2026-11-28) pause · resume: 자리 비움(net/index.js)일 때 연결을 닫아 두고, 돌아오면 같은 채널로 다시 붙는다.
 //   다시 붙을 때(끊겼다 붙기 · 자리 비움에서 돌아오기)는 주소에 re=1을 붙여 서버 통계가 새 접속으로 세지 않게 한다. 채널 옮기기는 새 접속으로 센다
-export async function connectWebSocket(url, {onPeers, onStatus, onChannel}, first = 0){   // first: 불러오는 중에 고른 채널 (0이면 서버가 고른다)
+// (2026-12-05) onIdle: 서버가 오래 조용했다며 {t:'idle'}을 보내고 끊을 때 (server-cf Room.beat). 다시 붙지 말고 자리 비움으로 쉬라는 뜻 (net/index.js goAway)
+export async function connectWebSocket(url, {onPeers, onStatus, onChannel, onIdle}, first = 0){   // first: 불러오는 중에 고른 채널 (0이면 서버가 고른다)
   let ws = null, myId = null, pending = null, want = first | 0, cur = 0, wait = 3000, paused = false, met = false;
   const open = fresh => {
     if (paused) return;
@@ -15,6 +16,7 @@ export async function connectWebSocket(url, {onPeers, onStatus, onChannel}, firs
     s.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.t === 'hello') { myId = m.id; met = true; cur = want = m.ch | 0; onStatus(true); onChannel(cur, m.asked | 0); }
       else if (m.t === 'full') { want = 0; wait = 10000; onChannel(0, 0, true); }
+      else if (m.t === 'idle' && onIdle) onIdle();
       else if (m.t === 's' && Array.isArray(m.peers)) onPeers(m.peers.filter(p => p.peer !== myId).map(p => ({id:String(p.peer), presence:p.presence}))); };
   };
   // 지금 연결을 조용히 닫는다 (다시 붙기 예약 없이)

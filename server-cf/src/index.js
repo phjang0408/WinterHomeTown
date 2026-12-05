@@ -2,12 +2,12 @@
 //   규칙(채널 고르기 · 메시지 검사 · 속도 제한 · 통계)은 Node판과 같은 ../../server/shared.js 를 쓴다.
 // 구조
 //   입구(이 파일의 fetch): Origin 검사 → 허브에게 채널을 물어보고 → 그 채널 서버로 넘긴다
-//   Room (채널마다 하나, 이름 'ch1' ~ 'ch5'): 접속을 받고 0.1초마다 모두의 상태를 보낸다. 아무도 없으면 쉰다
+//   Room (채널마다 하나, 이름 'ch1' ~ 'ch5'): 접속을 받고 0.1초마다 (바뀐 것이 있으면) 모두의 상태를 보낸다. 아무도 없으면 쉰다
 //   Hub  (하나, 이름 'hub'): 채널별 인원 · 하루 통계를 모으고 저장소에 남긴다 (재시작해도 남는다)
 // 주소: GET / · GET /channels · GET /stats(.json)?key= · WebSocket ?ch=N  (Node판과 같다)
 // 설정: wrangler.jsonc 의 vars.ALLOWED_ORIGINS · 비밀 STATS_KEY (npx wrangler secret put STATS_KEY, 로컬은 .dev.vars)
 import { DurableObject } from 'cloudflare:workers';
-import { CAP, CHANNELS, parseCh, pick, allowList, originOk, cors, peer, onMessage, snapshot, dayKey, blank, joined, left, summary, merge, empty, page } from '../../server/shared.js';
+import { CAP, CHANNELS, IDLE, parseCh, pick, allowList, originOk, cors, peer, onMessage, changedSnapshot, dayKey, blank, joined, left, summary, merge, empty, page } from '../../server/shared.js';
 
 const hubOf = env => env.HUB.get(env.HUB.idFromName('hub'));
 const text = (s, status = 200, h = {}) => new Response(s, {status, headers:{'content-type':'text/plain; charset=utf-8', ...h}});
@@ -42,10 +42,11 @@ export default {
 };
 
 // ───────── 채널 하나 ─────────
+// (2026-12-05) changed: 누가 들어오거나 나감 → 다음 0.1초에 전체 묶음을 꼭 보낸다. 그 밖에는 누가 움직였을 때만 보낸다 (shared.js changedSnapshot)
 export class Room extends DurableObject {
   constructor(ctx, env){
     super(ctx, env);
-    this.peers = new Map(); this.next = 1; this.ch = 0; this.timer = 0; this.ticks = 0;
+    this.peers = new Map(); this.next = 1; this.ch = 0; this.timer = 0; this.ticks = 0; this.changed = false;
     this.delta = blank(dayKey());   // 허브에 넘기기 전까지 모은 통계 조각
   }
   async fetch(req){
@@ -54,7 +55,7 @@ export class Room extends DurableObject {
     if (this.peers.size >= CAP) return full();   // 허브 숫자가 늦게 반영돼 한꺼번에 몰린 경우
     const [client, ws] = Object.values(new WebSocketPair()); ws.accept();
     const id = this.next++, c = peer(ws);
-    this.peers.set(id, c); if (u.searchParams.get('re') !== '1') joined(this.delta);   // (2026-11-28) re=1(다시 붙기)은 '들어온 수'에 세지 않는다
+    this.peers.set(id, c); this.changed = true; if (u.searchParams.get('re') !== '1') joined(this.delta);   // (2026-11-28) re=1(다시 붙기)은 '들어온 수'에 세지 않는다
     ws.send(JSON.stringify({t:'hello', id, ch:this.ch, asked:parseCh(u.searchParams.get('asked')), cap:CAP}));
     ws.addEventListener('message', ev => { if (!onMessage(c, ev.data, this.delta)) try { ws.close(1008, 'too fast'); } catch {} });
     const bye = () => this.leave(id);
@@ -65,12 +66,17 @@ export class Room extends DurableObject {
   }
   leave(id){
     const c = this.peers.get(id); if (!c) return;
-    this.peers.delete(id); left(this.delta, c);
+    this.peers.delete(id); this.changed = true; left(this.delta, c);
     if (!this.peers.size) { clearInterval(this.timer); this.timer = 0; }
     this.report();
   }
   beat(){
-    if (this.peers.size) { const msg = snapshot(this.peers); for (const {ws} of this.peers.values()) try { ws.send(msg); } catch {} }
+    // (2026-12-05) 10초마다: 15분 넘게 아무 메시지도 없는 사람은 'idle'을 알리고 끊는다 (shared.js IDLE). 게임은 이것을 받으면 다시 붙지 않고 자리 비움으로 쉰다.
+    //   얼어붙은 탭은 닫기 답장을 못 보낼 수 있어서 close 이벤트를 기다리지 않고 바로 뺀다 (나중에 close가 와도 leave가 한 번만 처리한다)
+    if (this.ticks % 100 === 0) { const now = Date.now();
+      for (const [id, c] of this.peers) if (now - c.seen > IDLE) { try { c.ws.send('{"t":"idle"}'); c.ws.close(4002, 'idle'); } catch {} this.leave(id); } }
+    const msg = changedSnapshot(this.peers, this.changed); this.changed = false;
+    if (msg) for (const {ws} of this.peers.values()) try { ws.send(msg); } catch {}
     if (++this.ticks % 600 === 0) this.report();   // 1분마다 인원 · 통계 조각을 허브에 (허브가 인원을 잊지 않게)
   }
   report(){

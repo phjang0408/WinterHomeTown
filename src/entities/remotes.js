@@ -7,7 +7,7 @@ import { W } from '../world/world.js';
 import { decode } from '../net/protocol.js';
 import { TM } from '../net/index.js';
 import { ACTS } from '../activities/registry.js';
-import { makeChar, placeChar, emote, SIT } from './character.js';
+import { makeChar, placeChar, emote, SIT, disposeChar } from './character.js';
 import { nameOf, extrasHooks } from './player.js';
 import { trackPrints } from './footprints.js';
 
@@ -39,7 +39,8 @@ function sampleAt(q, t){
   return {x:a.x + (b.x - a.x) * f, z:a.z + (b.z - a.z) * f, r:lerpAngle(a.r, b.r, f)};
 }
 
-export function dropRemote(R){ scene.remove(R.char); ACTS.forEach(a => a.remoteDrop && a.remoteDrop(R)); S.remotes.delete(R.id); }
+// (2026-12-05) 그래픽 메모리도 풀어 준다 (character.js disposeChar). 놀이별 정리(remoteDrop)가 끝난 뒤에
+export function dropRemote(R){ scene.remove(R.char); ACTS.forEach(a => a.remoteDrop && a.remoteDrop(R)); disposeChar(R.char); S.remotes.delete(R.id); }
 export function applyPeers(list){
   const seen = new Set();
   for (const pr of list) {
@@ -48,8 +49,9 @@ export function applyPeers(list){
     seen.add(pr.id);
     if (!R) { R = {id:pr.id, x:p.x, z:p.z, r:p.r, tx:p.x, tz:p.z, tr:p.r, st:0, ci:-1, a:-1, n:-1, sc:[0,0,0], char:null}; S.remotes.set(pr.id, R); }
     if (p.c !== R.ci || p.a !== R.a || p.n !== R.n) {
-      if (R.char) scene.remove(R.char); R.ci = p.c; R.a = p.a; R.n = p.n; R.char = makeChar(p.c);
-      const l = pillSprite(nameOf(p.a, p.n), 'rgba(255,255,255,.9)', '#2b3f55', .5); l.position.y = 2.7; R.char.add(l);
+      if (R.char) { scene.remove(R.char); disposeChar(R.char); }   // (2026-12-05) 옷 · 이름이 바뀌면 예전 캐릭터의 그래픽 메모리를 푼다
+      R.ci = p.c; R.a = p.a; R.n = p.n; R.char = makeChar(p.c);
+      const l = pillSprite(nameOf(p.a, p.n), 'rgba(255,255,255,.9)', '#2b3f55', .5); l.position.y = 2.7; l.userData.own = true; R.char.add(l);
       extrasHooks.forEach(f => f(R.char)); R.char.position.set(R.x, W.groundY(R.x, R.z), R.z); scene.add(R.char);
     }
     R.tx = p.x; R.tz = p.z; R.tr = p.r; R.st = p.st; R.sc = p.sc; pushSample(R, p);
