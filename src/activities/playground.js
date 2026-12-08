@@ -123,7 +123,7 @@ const MG = {obj:null, ang:0, w:0, R:1.25 * UNIT, ride:.8 * UNIT, top:.306 * UNIT
 const sectors = [0, 1, 2, 3, 4, 5].map(i => (i + .5) * PI / 3);           // 손잡이 사이 여섯 자리 (원판 기준 각도)
 const riderPhi = w => w === me ? me.mg[1] : (w.mgPhi || 0);
 function push(power){ MG.w = Math.min(MG.MAX, MG.w + power); me.mg[0] = (me.mg[0] + 1) % 1000; me.pushT = performance.now(); sfx(260 + MG.w * 40, 320 + MG.w * 50, .06, 'triangle'); }
-// (2026-11-25) 같이 타기 (슈퍼맨 자세): 돌리던 사람이 R(같이 타기) → 바깥 기둥 윗부분을 두 손으로 잡고 매달려 같이 돈다.
+// (2026-11-25) 같이 타기 (슈퍼맨 자세): 돌리던 사람이 E(같이 타기, 2026-12-08 R → E) →바깥 기둥 윗부분을 두 손으로 잡고 매달려 같이 돈다.
 //   빠를수록 원심력처럼 몸이 바깥으로 눕는다(손을 축으로 앞으로 기울임). 느리면 발이 땅에 닿을 만큼만 기운다. E · 이동키로 손 놓기.
 const HANG = {r:1.13 * UNIT, y:.78 * UNIT, L:1.62, MAX:1.45};
 function hangPose(w, ch, now){
@@ -149,7 +149,8 @@ function hang(){
   const free = [0, 1, 2, 3, 4, 5].map(i => i * PI / 3).filter(a => !taken.some(t => dist(a, t) < .4)).sort((a, b) => dist(a, want) - dist(b, want));
   if (!free.length) return flash('잡을 기둥이 없어요');
   me.st = ST.HANG; me.mg[1] = free[0]; me.sitT = 0; me.hangTh = undefined; me.seatAlt = null;
-  me.seatAct = {label:'손 놓기', run:standUp};
+  // (2026-12-08) 같이 타기가 E가 되면서, E를 빠르게 두 번 누르면 매달리자마자 손을 놓던 것: 매달린 뒤 0.4초 동안은 E 손 놓기를 받지 않는다
+  const at = performance.now(); me.seatAct = {label:'손 놓기', run:() => { if (performance.now() - at > 400) standUp(); }};
   me.onStand = () => { const a = Math.atan2(me.z - MERRY.z, me.x - MERRY.x), out = rw + 1.1 + Math.min(1.2, MG.w * .4); me.x = MERRY.x + Math.cos(a) * out; me.z = MERRY.z + Math.sin(a) * out; me.y = undefined;
     if (me.char) me.char.rotation.order = 'XYZ'; puff(me.x, W.groundY(me.x, me.z) + .3, me.z, 8); if (MG.w > 1.2) flash('으아~ 날아갔다!'); };
   sfx(330, 520, .15, 'triangle'); flash('꽉 잡아! 슈퍼맨~');
@@ -169,7 +170,8 @@ defineActivity({
     });
   },
   // (2026-11-25) 기본이 '타기'(E) + '밀기'(R). 누가 타 있든 없든 둘 다 되고, 빈 자리(여섯)가 있으면 여러 명이 같이 탄다.
-  //   미는 중에는 E 연타로 밀기, R로 '같이 타기'(슈퍼맨 자세)
+  //   미는 중에는 R 연타로 밀기, E로 '같이 타기'(슈퍼맨 자세)
+  //   (2026-12-08) 밀기를 E → R로: R로 밀기를 시작한 손 그대로 R을 연타하게. 화면에선 R 버튼이 E 위라 위에서부터 밀기 · 같이 타기
   offer(offer){
     const d = Math.hypot(me.x - MERRY.x, me.z - MERRY.z), rw = MG.R * MERRY.s; if (d >= rw + 2.4) return;
     offer(d - rw, 2.4, '뺑뺑이 타기', () => {
@@ -186,7 +188,7 @@ defineActivity({
     const d = Math.hypot(me.x - MERRY.x, me.z - MERRY.z), rw = MG.R * MERRY.s; if (d >= rw + 2.4) return null;
     return {label:'뺑뺑이 밀기', run:() => {
       me.st = ST.SPIN; const a = Math.atan2(me.z - MERRY.z, me.x - MERRY.x); me.x = MERRY.x + Math.cos(a) * (rw + .75); me.z = MERRY.z + Math.sin(a) * (rw + .75);
-      me.seatAct = {label:'밀기 (연타)', run:() => push(MG.PUSH)}; me.seatAlt = {label:'같이 타기', run:hang}; me.onStand = () => {}; push(MG.PUSH); }};
+      me.seatAct = {label:'같이 타기', run:hang}; me.seatAlt = {label:'밀기 (연타)', run:() => push(MG.PUSH)}; me.onStand = () => {}; push(MG.PUSH); }};
   },
   frame(dt, now){
     MG.w *= Math.exp(-.35 * dt); if (MG.w < .01) MG.w = 0;

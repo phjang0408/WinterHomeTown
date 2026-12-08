@@ -1,5 +1,6 @@
 // 진입점: 맵 → 놀이 → 반복 소품 → 캐릭터 → 네트워크 순서로 준비하고 메인 루프를 돌린다.
 import { updateAlt } from './ui/alt.js';
+import { updateLeave } from './ui/leave.js';   // (2026-12-08) 앉거나 탄 동안 화면 가운데 'WASD로 나가기'
 import { onFrame, start, shadowRange, canvas, renderer, scene, camera } from './core/engine.js';
 import { introPlace } from './core/camera.js';
 import { getProp, usedProps, propNames } from './props/registry.js';
@@ -141,7 +142,7 @@ function frame(dt, now){
   updateSnow(dt, now, camLook);
   const hide = !!(current() && current().hideLabels);
   spotLabels.forEach(s => { s.visible = !hide; });   // (2026-11-21) 장소 이름표는 위아래로 흔들지 않고 가만히 떠 있다
-  const act = findAction(); hud.prompt(act ? act.label : '', act && act.tone); updateAlt();
+  const act = findAction(); hud.prompt(act ? act.label : '', act && act.tone); updateAlt(); updateLeave();
   updateCamera(dt, now); netTick(now); saverFrame(now, moved);   // (2026-11-26) 절전: 가만히 있으면 더 아낀다
   if (S.mode !== 'intro' && ++miniTick % miniEvery() === 0) drawMini();
 }
